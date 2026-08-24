@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UserImportController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -13,6 +14,11 @@ Route::get('/', function () {
         'phpVersion' => PHP_VERSION,
     ]);
 });
+
+Route::get('/import', [UserImportController::class, 'index'])->name('import.index');
+Route::post('/import/preview', [UserImportController::class, 'preview'])->name('import.preview');
+Route::post('/import', [UserImportController::class, 'import'])->name('import.store');
+Route::post('/import/confirm', [UserImportController::class, 'import'])->name('import.confirm');
 
 Route::get('/dashboard', function () {
     return Inertia::render('Dashboard');
