@@ -10,9 +10,10 @@ Welcome to my submission for the **Moodle Platform Coding Challenge 2026**. This
 3. [Installation & Database Setup](#installation--database-setup)
 4. [Running the Application](#running-the-application)
 5. [Web UI & CLI Usage](#web-ui--cli-usage)
-6. [Design Decisions & Assumptions](#design-decisions--assumptions)
-7. [Development Workflow](#development-workflow)
-8. [Author](#author)
+6. [Troubleshooting & Common Issues](#troubleshooting--common-issues)
+7. [Design Decisions & Assumptions](#design-decisions--assumptions)
+8. [Development Workflow](#development-workflow)
+9. [Author](#author)
 
 ---
 
@@ -84,7 +85,7 @@ Open `.env` and configure your PostgreSQL database credentials:
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
 DB_PORT=5432
-DB_DATABASE=moodle_import
+DB_DATABASE=moodle_challenge
 DB_USERNAME=postgres
 DB_PASSWORD=your_password_here
 ```
@@ -162,6 +163,35 @@ php user_upload.php --file users.csv
 
 ---
 
+## Troubleshooting & Common Issues
+
+If you run into issues while setting up the project locally, here are a few common fixes:
+
+**1. PHP Version Mismatch**
+This application specifically requires **PHP 8.3 or higher**. If you encounter unexpected syntax or execution errors, verify your active CLI version:
+```bash
+php -v
+```
+If your system defaults to an older version, you will need to update your environment variables or local server configuration to point to PHP 8.3+.
+
+**2. PostgreSQL Connection Refused**
+Ensure that you have a PostgreSQL server installed and actively running on your machine. Additionally, double-check that you have updated the `DB_PASSWORD` and `DB_USERNAME` in your `.env` file to match your local database credentials before attempting to run `php artisan migrate`.
+
+**3. NPM Dependency Conflicts (Vite 8)**
+If `npm install` fails with an `ERESOLVE` error regarding `@vitejs/plugin-react` and `vite@8`, it is likely because the React plugin is catching up to the newly released Vite 8. You can safely bypass this strict dependency check by running:
+```bash
+npm install --legacy-peer-deps
+```
+
+**4. Vite React-Babel Deprecation Warnings**
+When running `npm run dev`, you might see warnings in the terminal about `esbuild` and `jsx` being deprecated. The server will still run perfectly, but if you want to clear the warnings, you can swap the Vite React plugin to the newer OXC version:
+```bash
+npm install @vitejs/plugin-react-oxc --save-dev
+```
+*(After installing, simply update the import in your `vite.config.js` file to use `@vitejs/plugin-react-oxc`)*.
+
+---
+
 ## Design Decisions & Assumptions
 
 Coming into this project, my main goal was to keep the codebase clean, maintainable, and strictly aligned with the challenge requirements. Here is a breakdown of why I built things the way I did:
@@ -199,6 +229,7 @@ Here is a snapshot of my Git history:
 * [moodle/implement/corelogic] feat: Implement parsing, transformation, and validation rules
 * [main]                     feat: Update User model and scaffold core import service
 * [main]                     chore: Initial Laravel 11 + React stack setup
+```
 
 1. **Phase 1 (`main`)**: Configured the `User` model fillable attributes and created the initial service skeleton.
 2. **Phase 2 (`moodle/implement/corelogic`)**: Built out the parsing, capitalization, lowercasing, and two-tier uniqueness validation rules in `CsvImportService`, verified via Tinker.
