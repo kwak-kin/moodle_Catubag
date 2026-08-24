@@ -16,7 +16,7 @@ class ImportUsersCsv extends Command
      * @var string
      */
     protected $signature = 'app:import-users-csv
-                            {--file= : CSV file to process}
+                            {--file= : CSV file to process (e.g. --file users.csv)}
                             {--dry-run : Parse and validate without importing}
                             {--create-table : Create/rebuild the users table}';
 
@@ -25,7 +25,7 @@ class ImportUsersCsv extends Command
      *
      * @var string
      */
-    protected $description = 'Import users from a CSV file into the database with validation and transformation';
+    protected $description = 'Import users from a CSV file into the PostgreSQL database';
 
     /**
      * Execute the console command.
@@ -34,10 +34,11 @@ class ImportUsersCsv extends Command
     {
         // Handle --create-table option
         if ($this->option('create-table')) {
-            $this->info('Rebuilding database tables...');
+            $this->newLine();
+            $this->info('--> Rebuilding database tables...');
             Artisan::call('migrate:fresh', ['--force' => true]);
-            $this->line(Artisan::output());
-            $this->info('Users table created/rebuilt successfully.');
+            $this->info('--> Users table created/rebuilt successfully.');
+            $this->newLine();
 
             // If only --create-table was requested without a file, exit cleanly
             if (!$this->option('file')) {
@@ -48,8 +49,23 @@ class ImportUsersCsv extends Command
         $fileOption = $this->option('file');
 
         if (!$fileOption) {
-            $this->error('Missing required option: --file <filename>');
-            $this->line('Run with --help for more information.');
+            $this->newLine();
+            $this->error(' [ERROR] Missing required option: --file <filename>');
+            $this->newLine();
+            $this->line(' Usage:');
+            $this->line('   php user_upload.php --file <filename> [options]');
+            $this->newLine();
+            $this->line(' Options:');
+            $this->line('   --file <filename>    CSV file to process');
+            $this->line('   --dry-run            Parse and validate without importing');
+            $this->line('   --create-table       Create/rebuild the users table');
+            $this->line('   --help               Display available options');
+            $this->newLine();
+            $this->line(' Examples:');
+            $this->line('   php user_upload.php --file users.csv');
+            $this->line('   php user_upload.php --file users.csv --dry-run');
+            $this->line('   php user_upload.php --create-table');
+            $this->newLine();
             return self::FAILURE;
         }
 
@@ -57,37 +73,55 @@ class ImportUsersCsv extends Command
         $filePath = file_exists($fileOption) ? $fileOption : base_path($fileOption);
 
         if (!file_exists($filePath) || !is_readable($filePath)) {
-            $this->error("The file at '{$fileOption}' does not exist or is not readable.");
+            $this->newLine();
+            $this->error(" [ERROR] The file at '{$fileOption}' does not exist or is not readable.");
+            $this->newLine();
             return self::FAILURE;
         }
 
-        $this->info("Parsing and validating CSV: {$filePath}");
+        $isDryRun = (bool) $this->option('dry-run');
+
+        $this->newLine();
+        $this->line(' ╔══════════════════════════════════════════════════════════════════════╗');
+        $this->line(' ║                     MOODLE USER IMPORT CLI                           ║');
+        $this->line(' ╚══════════════════════════════════════════════════════════════════════╝');
+        $this->line("  File : " . basename($filePath) . " (" . $filePath . ")");
+        $this->line("  Mode : " . ($isDryRun ? '<comment>DRY-RUN (Validation only - No DB changes)</comment>' : '<info>STANDARD IMPORT (Persisting to Database)</info>'));
+        $this->newLine();
+
+        $this->line(' Parsing and validating records...');
 
         try {
             $result = $csvImportService->process($filePath);
         } catch (Throwable $e) {
-            $this->error("Error processing CSV: " . $e->getMessage());
+            $this->newLine();
+            $this->error(" [ERROR] Processing failed: " . $e->getMessage());
+            $this->newLine();
             return self::FAILURE;
         }
 
-        // Display summary
+        // Display Summary Table
         $this->newLine();
-        $this->info("=== CSV Import Summary ===");
-        $this->line("Users found: " . $result['total']);
-        $this->line("Valid:       " . $result['valid_count']);
-        $this->line("Invalid:     " . $result['invalid_count']);
+        $this->table(
+            ['Metric', 'Count'],
+            [
+                ['Users found (Total processed)', $result['total']],
+                ['Valid records', $result['valid_count']],
+                ['Invalid records', $result['invalid_count']],
+            ]
+        );
         $this->newLine();
 
-        // Display invalid records table if any
+        // Display Invalid Records Table
         if (!empty($result['invalid_records'])) {
-            $this->warn("--- Invalid Records ---");
+            $this->warn(" --- Invalid Records (" . count($result['invalid_records']) . ") ---");
             $tableRows = [];
             foreach ($result['invalid_records'] as $invalid) {
                 $tableRows[] = [
                     $invalid['row'],
-                    $invalid['raw_data']['name'] ?? '',
-                    $invalid['raw_data']['surname'] ?? '',
-                    $invalid['raw_data']['email'] ?? '',
+                    $invalid['raw_data']['name'] !== '' ? $invalid['raw_data']['name'] : '<empty>',
+                    $invalid['raw_data']['surname'] !== '' ? $invalid['raw_data']['surname'] : '<empty>',
+                    $invalid['raw_data']['email'] !== '' ? $invalid['raw_data']['email'] : '<empty>',
                     implode('; ', $invalid['errors']),
                 ];
             }
@@ -95,19 +129,21 @@ class ImportUsersCsv extends Command
             $this->newLine();
         }
 
-        $isDryRun = (bool) $this->option('dry-run');
-
+        // Handle Dry-Run Exit
         if ($isDryRun) {
-            $this->comment("[DRY-RUN] Validation complete. No records were written to the database.");
+            $this->line(' <comment>[DRY-RUN COMPLETE]</comment> Parsing and validation finished.');
+            $this->line(' Database was not modified.');
+            $this->newLine();
             return self::SUCCESS;
         }
 
         if ($result['valid_count'] === 0) {
-            $this->warn("No valid records found to import.");
+            $this->line(' <comment>[NOTICE]</comment> No valid records found to import.');
+            $this->newLine();
             return self::SUCCESS;
         }
 
-        $this->info("Importing {$result['valid_count']} valid records into the database...");
+        $this->line(" Importing {$result['valid_count']} valid records into the database...");
 
         $now = now();
         $recordsToInsert = [];
@@ -121,12 +157,15 @@ class ImportUsersCsv extends Command
             ];
         }
 
-        // Chunk bulk insert for high performance and safety
+        // Bulk insert in chunks for safety and speed
         foreach (array_chunk($recordsToInsert, 500) as $chunk) {
             User::insert($chunk);
         }
 
-        $this->info("Successfully imported {$result['valid_count']} users into the database.");
+        $this->newLine();
+        $this->info(" [SUCCESS] Successfully imported {$result['valid_count']} users into the database.");
+        $this->newLine();
+
         return self::SUCCESS;
     }
 }
